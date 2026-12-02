@@ -113,6 +113,24 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
 .back:focus-visible{outline:2px solid var(--accent)}
 @keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
 .pop{animation:pop .35s ease-out}
+
+.modes{display:flex;gap:8px;margin-bottom:16px;background:var(--line);padding:6px;border-radius:16px}
+.modes button{all:unset;box-sizing:border-box;flex:1;text-align:center;cursor:pointer;min-height:44px;padding:10px;border-radius:12px;font-weight:700;color:var(--mute)}
+.modes button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 2px 6px #0001}
+.modes button:focus-visible{outline:3px solid var(--accent)}
+.vfq{font:800 clamp(20px,4.5vw,26px)/1.25 Montserrat,sans-serif;text-align:center;text-wrap:balance;min-height:1.2em}
+.timer{font:800 clamp(64px,18vw,110px)/1 Montserrat,sans-serif;color:var(--accent);font-variant-numeric:tabular-nums}
+.timer.end{color:#d62839}
+.vfbtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;width:min(92vw,520px)}
+.vfbtn{all:unset;box-sizing:border-box;cursor:pointer;touch-action:manipulation;height:min(34vw,170px);border-radius:24px;display:grid;place-items:center;color:#fff;font:800 clamp(28px,8vw,42px)/1 Montserrat,sans-serif;box-shadow:0 10px 0 #0003;transition:transform .07s}
+.vfbtn:active{transform:translateY(6px)}
+.vfbtn.v{background:#2bb673}.vfbtn.f{background:#d62839}
+.vfbtn:disabled{opacity:.3;cursor:not-allowed}.vfbtn.chosen{opacity:1;outline:6px solid var(--ink);outline-offset:4px}
+.vfbtn:focus-visible{outline:4px solid var(--ink);outline-offset:4px}
+.vfpanel{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:24px;border-radius:24px;background:var(--panel);border:2px solid var(--line)}
+.ans{font-weight:700;font-size:14px;padding:3px 10px;border-radius:99px;background:var(--line);color:var(--mute)}
+.ans.ok{background:#2bb673;color:#fff}.ans.ko{background:#d62839;color:#fff}
+[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.pop{animation:none}.pick,.buzzer{transition:none}}
 .restore{margin-top:14px;padding:14px;border-radius:14px;background:#fff4d6;display:flex;flex-direction:column;gap:10px}
 </style>
@@ -172,9 +190,21 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
 <section class="view" id="v-buzz">
   <div class="stage">
     <div class="tagrow"><div class="team-tag" id="my-tag"><i></i><span></span></div></div>
-    <button class="buzzer" id="buzzer" aria-label="Buzzer">BUZZ</button>
-    <div class="status" id="status" aria-live="assertive">Connexion…</div>
-    <div class="score" id="my-round"></div>
+    <div id="p-buzz" class="stage" style="padding:0">
+      <button class="buzzer" id="buzzer" aria-label="Buzzer">BUZZ</button>
+      <div class="status" id="status" aria-live="assertive">Connexion…</div>
+      <div class="score" id="my-round"></div>
+    </div>
+    <div id="p-vf" class="stage" style="padding:0" hidden>
+      <div class="score">Vrai ou faux ?</div>
+      <div class="vfq" id="vf-q"></div>
+      <div class="timer" id="vf-time">10</div>
+      <div class="vfbtns">
+        <button class="vfbtn v" id="vf-true">VRAI</button>
+        <button class="vfbtn f" id="vf-false">FAUX</button>
+      </div>
+      <div class="status" id="vf-status" aria-live="assertive"></div>
+    </div>
   </div>
 </section>
 
@@ -182,6 +212,26 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
   <button class="back" data-home>← Accueil</button>
   <div class="adm">
     <div>
+      <div class="modes" role="group" aria-label="Mode de jeu">
+        <button id="mode-buzz" aria-pressed="true">Mode buzzer</button>
+        <button id="mode-vf" aria-pressed="false">Mode vrai / faux</button>
+      </div>
+      <div id="a-vf" hidden>
+        <div class="vfpanel">
+          <h2 style="margin:0" id="vf-title">Vrai / faux</h2>
+          <label for="vf-input" style="align-self:stretch;text-align:left;margin:0">Question (facultatif, affichée sur les téléphones)</label>
+          <input type="text" id="vf-input" maxlength="200" placeholder="Le Mont-Saint-Michel est en Normandie">
+          <button class="btn big red" id="vf-start">Lancer la question (10 s)</button>
+          <div class="timer" id="vf-atime">–</div>
+          <div class="mute" id="vf-count">Aucune question en cours</div>
+          <div class="answer" id="vf-reveal" style="width:100%">
+            <button class="btn good" id="vf-ok-v">La bonne réponse est VRAI</button>
+            <button class="btn bad" id="vf-ok-f">La bonne réponse est FAUX</button>
+          </div>
+          <div id="vf-result" style="font-weight:700"></div>
+        </div>
+      </div>
+      <div id="a-buzz">
       <div class="roundline">
         <h2 style="margin:0" id="round-title">Question 1</h2>
         <span class="state" id="state-chip">Buzzers ouverts</span>
@@ -195,13 +245,14 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
         <button class="btn red" id="next">Question suivante</button>
         <button class="btn alt" id="toggle">Verrouiller</button>
       </div>
-      <button class="btn big" id="show-rank" style="margin:4px 0 14px">🏆 Classement final</button>
       <label class="opt"><input type="checkbox" id="autolock" checked> Bloquer les buzzers après le premier buzz</label>
+      </div>
+      <button class="btn big" id="show-rank" style="margin:14px 0">🏆 Classement final</button>
       <div class="restore" id="restore" hidden>
         Le serveur a redémarré et les scores ont été effacés. Ton navigateur a gardé les derniers scores.
         <button class="btn" id="restore-btn">Restaurer les scores</button>
       </div>
-      <div class="card" style="margin-top:16px">
+      <div class="card" style="margin-top:16px" id="order-card">
         <h2>Ordre des buzz</h2>
         <ol class="order" id="order"></ol>
       </div>
@@ -254,8 +305,11 @@ function connect(){
   es=new EventSource('/events?'+q);
   es.onopen=()=>setConn('on','En direct');
   es.onerror=()=>setConn('off','Reconnexion…');
-  es.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}const prev=S;S=d;role==='admin'?renderAdmin(prev):renderPlayer(prev)};
+  es.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}const prev=S;S=d;if(d.now)clockOff=d.now-Date.now();role==='admin'?renderAdmin(prev):renderPlayer(prev)};
 }
+let clockOff=0;
+const vfLeft=()=>S&&S.vf?Math.max(0,S.vf.endsAt-(Date.now()+clockOff)):0;
+setInterval(()=>{if(!S||S.mode!=='vf'||!S.vf)return;const l=vfLeft(),sec=Math.ceil(l/1000);const t=role==='admin'?$('vf-atime'):$('vf-time');if(!t)return;t.textContent=S.vf.active&&l>0?sec:0;t.classList.toggle('end',!(S.vf.active&&l>0));if(role==='player')renderVF();else renderAdminVF();},200);
 function show(v){for(const s of document.querySelectorAll('.view'))s.classList.toggle('show',s.id==='v-'+v);window.scrollTo(0,0)}
 function goHome(){role=null;S=null;if(es){es.close();es=null}setConn('','Pas connecté');show('home')}
 for(const b of document.querySelectorAll('[data-home]'))b.onclick=goHome;
@@ -292,6 +346,8 @@ function renderPlayer(prev){
   if(onForm&&!$('v-buzz').classList.contains('show')){renderColors();return}
   const c=byNum(S.me.num),tag=$('my-tag');
   tag.querySelector('i').style.background=c.c;tag.querySelector('i').textContent=c.n;tag.querySelector('span').textContent=S.me.team;
+  const vfMode=S.mode==='vf';$('p-buzz').hidden=vfMode;$('p-vf').hidden=!vfMode;
+  if(vfMode){renderVF();return}
   const b=$('buzzer'),st=$('status');b.classList.remove('won');b.style.setProperty('--c',c.c);
   $('my-round').textContent='Question '+S.round;
   const i=S.order.findIndex(o=>o.id===myId);
@@ -301,6 +357,24 @@ function renderPlayer(prev){
   else if(S.open){st.className='status';st.textContent=sentRound===S.round?'Buzz envoyé…':'Prêts ? Buzzez !';b.disabled=false}
   else{st.className='status late';st.textContent=S.order.length?'Trop tard, une équipe a buzzé':'Buzzers verrouillés';b.disabled=true}
 }
+
+let vfSent=null;
+function renderVF(){
+  if(!S||!S.me||S.mode!=='vf')return;
+  const v=S.vf,st=$('vf-status'),bt=$('vf-true'),bf=$('vf-false');
+  $('vf-q').textContent=v&&v.question?v.question:'';
+  const mine=v&&v.mine!==null?v.mine:(v&&vfSent&&vfSent.n===v.n?vfSent.a:null);
+  const open=!!(v&&v.active&&vfLeft()>0);
+  const tp=$('vf-time');if(v){tp.textContent=open?Math.ceil(vfLeft()/1000):0;tp.classList.toggle('end',!open)}
+  bt.classList.toggle('chosen',mine===true);bf.classList.toggle('chosen',mine===false);
+  bt.disabled=bf.disabled=!open||mine!==null;
+  if(!v){st.className='status';st.textContent="Attends la question de l'animateur…";$('vf-time').textContent='10';return}
+  if(v.revealed){const good=mine!==null&&mine===v.correct;st.className='status '+(good?'win':'late');st.textContent=(mine===null?'Pas de réponse':good?'Bonne réponse ! +1 point':'Raté')+' · c\'était '+(v.correct?'VRAI':'FAUX');return}
+  if(open){st.className='status';st.textContent=mine===null?'Réponds vite !':'Réponse enregistrée';return}
+  st.className='status';st.textContent=mine===null?'Temps écoulé !':'Temps écoulé, attends la réponse…';
+}
+const vfAnswer=async a=>{audio();if(!S||!S.vf)return;vfSent={n:S.vf.n,a};beep(a?880:440,.15);try{navigator.vibrate&&navigator.vibrate(60)}catch(x){}renderVF();const r=await post('/api/vf',{id:myId,answer:a});if(!r.ok){vfSent=null;$('vf-status').className='status late';$('vf-status').textContent=r.error||'Réponse non reçue';}};
+$('vf-true').onclick=()=>vfAnswer(true);$('vf-false').onclick=()=>vfAnswer(false);
 
 /* ---------- animateur ---------- */
 $('go-admin').onclick=()=>{audio();if(pin){enterAdmin()}else{show('pin');$('pin').focus()}};
@@ -313,8 +387,23 @@ $('pin-form').onsubmit=async e=>{
 function enterAdmin(){role='admin';S=null;show('admin');$('join-url').textContent=location.origin;connect()}
 const act=async(action,extra={})=>{const r=await post('/api/admin',{pin,action,...extra});if(!r.ok&&r.error&&/Code/.test(r.error)){pin=null;try{sessionStorage.removeItem('qb-pin')}catch(x){}show('pin')}return r};
 const pl=p=>p+' pt'+(Math.abs(p)>1?'s':'');
+function renderAdminVF(){
+  if(role!=='admin'||!S)return;
+  const v=S.vf,l=vfLeft(),open=!!(v&&v.active&&l>0);
+  $('vf-title').textContent=v?'Vrai / faux · question '+v.n:'Vrai / faux';
+  $('vf-start').disabled=open;$('vf-start').textContent=v?'Question suivante (10 s)':'Lancer la question (10 s)';
+  const ta=$('vf-atime');ta.textContent=!v?'–':open?Math.ceil(l/1000):0;ta.classList.toggle('end',!!v&&!open);
+  $('vf-count').textContent=v?`${v.answered} / ${S.teams.length} équipes ont répondu`:'Aucune question en cours';
+  $('vf-reveal').classList.toggle('show',!!(v&&!open&&!v.revealed));
+  $('vf-result').textContent=v&&v.revealed?`Réponse : ${v.correct?'VRAI':'FAUX'} · ${v.winners.length} équipe${v.winners.length>1?'s':''} gagne${v.winners.length>1?'nt':''} 1 point`:'';
+}
+let lastVfN=null;
 function renderAdmin(prev){
   if(role!=='admin')return;
+  const vfMode=S.mode==='vf';$('a-vf').hidden=!vfMode;$('a-buzz').hidden=vfMode;$('order-card').hidden=vfMode;
+  $('mode-buzz').setAttribute('aria-pressed',String(!vfMode));$('mode-vf').setAttribute('aria-pressed',String(vfMode));
+  if(vfMode)renderAdminVF();
+  if(vfMode&&S.vf&&prev&&prev.vf&&prev.vf.active&&!S.vf.active)beep(300,.4,'sawtooth');
   const w=S.order[0];
   if(w&&(!prev||!prev.order[0]||prev.order[0].id!==w.id||prev.round!==S.round)){beep(520,.12);setTimeout(()=>beep(780,.3),130)}
   if(Object.keys(S.scores).length)ls.set('qb-backup',S.scores);
@@ -331,11 +420,16 @@ function renderAdmin(prev){
   $('answer').classList.toggle('show',!!w);
   $('order').innerHTML=S.order.length?S.order.map((o,i)=>{const c=byNum(o.num);return `<li><span class="rk">${i+1}</span><span class="dot" style="background:${c.c}">${c.n}</span><span>${esc(o.team)}</span></li>`}).join(''):'<li class="empty">Aucun buzz pour cette question</li>';
   $('teams').innerHTML=S.teams.length?S.teams.map(t=>{const c=byNum(t.num),k=t.team.toLowerCase(),pos=S.order.findIndex(o=>o.id===t.id);
-    return `<li><span class="dot" style="background:${c.c}">${c.n}</span><div><div class="nm">${esc(t.team)}</div><div class="sub">Buzzer ${c.n} · ${esc(c.name)} · ${t.online?'connectée':'déconnectée'}${pos>=0?' · a buzzé ('+(pos+1)+'e)':''}</div></div>
+    return `<li><span class="dot" style="background:${c.c}">${c.n}</span><div><div class="nm">${esc(t.team)}</div><div class="sub">Buzzer ${c.n} · ${esc(c.name)} · ${t.online?'connectée':'déconnectée'}${S.mode!=='vf'&&pos>=0?' · a buzzé ('+(pos+1)+'e)':''}</div>${vfTag(t)}</div>
     <div class="sc"><button class="mini" data-t="${esc(t.team)}" data-d="-1" aria-label="Retirer un point">−</button><b>${S.scores[k]||0}</b><button class="mini" data-t="${esc(t.team)}" data-d="1" aria-label="Ajouter un point">+</button><button class="mini" data-kick="${esc(t.id)}" aria-label="Retirer l'équipe">×</button></div></li>`}).join('')
     :'<li class="empty">Aucune équipe pour l\'instant. Les joueurs apparaissent ici dès qu\'ils rejoignent.</li>';
   if($('rank').classList.contains('show'))renderRank();
 }
+function vfTag(t){if(S.mode!=='vf'||!S.vf)return '';const a=S.vf.answers&&t.id in S.vf.answers?S.vf.answers[t.id]:null;if(a===null)return '<span class="ans">pas répondu</span>';const lbl=a?'VRAI':'FAUX';if(!S.vf.revealed)return '<span class="ans">a répondu</span>';return `<span class="ans ${a===S.vf.correct?'ok':'ko'}">${lbl}${a===S.vf.correct?' · +1':''}</span>`}
+$('mode-buzz').onclick=()=>act('mode',{value:'buzz'});$('mode-vf').onclick=()=>act('mode',{value:'vf'});
+$('vf-start').onclick=()=>{audio();act('vf-start',{question:$('vf-input').value.trim()});$('vf-input').value=''};
+$('vf-ok-v').onclick=()=>{beep(990,.25,'sine');act('vf-reveal',{value:true})};
+$('vf-ok-f').onclick=()=>{beep(990,.25,'sine');act('vf-reveal',{value:false})};
 $('teams').onclick=e=>{const b=e.target.closest('.mini');if(!b)return;if(b.dataset.kick)act('kick',{id:b.dataset.kick});else act('score',{team:b.dataset.t,d:+b.dataset.d})};
 $('good').onclick=()=>{beep(990,.25,'sine');act('good')};
 $('bad').onclick=()=>{beep(180,.35,'sawtooth');act('bad')};
