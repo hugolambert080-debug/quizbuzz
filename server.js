@@ -18,24 +18,36 @@ const G = {
   out: [],        // ids des équipes qui ont donné une mauvaise réponse à cette question
   scores: {},     // { "nom en minuscules": points }
   teams: {},      // id -> {id, team, num, online, lastSeen}
+  mode: 'buzz',   // 'buzz' (buzzer) ou 'vf' (vrai / faux)
+  vf: null,       // {n, question, endsAt, active, answers:{id:true|false}, revealed, correct, winners:[]}
 };
+const VF_SECONDS = 10;
+let vfTimer = null;
 const clients = new Set(); // {res, role, id}
 
 const clean = s => [...String(s ?? '')]
   .filter(ch => { const k = ch.codePointAt(0); return k >= 32 && !(k >= 127 && k <= 159) && !(k >= 0x200b && k <= 0x200f) && !(k >= 0x2028 && k <= 0x202e) && !(k >= 0x2060 && k <= 0x206f) && k !== 0xfeff; })
   .join('').trim().slice(0, 24);
 const key = t => t.toLowerCase();
+const clean2 = s => [...String(s ?? '')].filter(ch => { const k = ch.codePointAt(0); return k >= 32 && !(k >= 127 && k <= 159); }).join('').trim().slice(0, 200);
 const teamList = () => Object.values(G.teams).sort((a, b) => a.num - b.num);
 const takenNums = exceptId => new Set(teamList().filter(t => t.id !== exceptId).map(t => t.num));
 
+function vfPublic(id) {
+  const v = G.vf; if (!v) return null;
+  return { n: v.n, question: v.question, endsAt: v.endsAt, active: v.active, revealed: v.revealed,
+    correct: v.revealed ? v.correct : null, answered: Object.keys(v.answers).length,
+    mine: id && id in v.answers ? v.answers[id] : null };
+}
 function playerView(id) {
   const mine = G.teams[id];
-  return { round: G.round, open: G.open, order: G.order, out: G.out, you: id,
+  return { now: Date.now(), mode: G.mode, vf: vfPublic(id), round: G.round, open: G.open, order: G.order, out: G.out, you: id,
     me: mine ? { team: mine.team, num: mine.num } : null,
     taken: teamList().filter(t => t.id !== id).map(t => t.num) };
 }
 function adminView() {
-  return { round: G.round, open: G.open, autolock: G.autolock, order: G.order, out: G.out,
+  const vf = G.vf ? { ...vfPublic(null), answers: G.vf.answers, winners: G.vf.winners } : null;
+  return { now: Date.now(), mode: G.mode, vf, round: G.round, open: G.open, autolock: G.autolock, order: G.order, out: G.out,
     scores: G.scores, teams: teamList() };
 }
 function send(c) {
@@ -110,6 +122,18 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/vf') {
+    const b = await body(req);
+    const t = G.teams[String(b.id || '')];
+    if (!t) return json(res, 404, { error: 'Équipe inconnue, inscris-toi à nouveau.' });
+    const v = G.vf;
+    if (G.mode !== 'vf' || !v || !v.active || Date.now() > v.endsAt) return json(res, 409, { error: 'Temps écoulé !' });
+    if (t.id in v.answers) return json(res, 409, { error: 'Réponse déjà enregistrée.' });
+    v.answers[t.id] = b.answer === true;
+    broadcast();
+    return json(res, 200, { ok: true });
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/buzz') {
     const b = await body(req);
     const t = G.teams[String(b.id || '')];
@@ -135,6 +159,25 @@ const server = http.createServer(async (req, res) => {
       case 'score': { const k = key(clean(b.team)); if (k) G.scores[k] = (G.scores[k] || 0) + (b.d > 0 ? 1 : -1); break; }
       case 'kick': delete G.teams[String(b.id || '')]; break;
       case 'reset-scores': G.scores = {}; break;
+      case 'mode': { G.mode = b.value === 'vf' ? 'vf' : 'buzz'; if (G.mode === 'buzz') { clearTimeout(vfTimer); G.vf = null; nextRound(); } break; }
+      case 'vf-start': {
+        clearTimeout(vfTimer);
+        G.mode = 'vf';
+        G.vf = { n: (G.vf ? G.vf.n : 0) + 1, question: clean2(b.question), endsAt: Date.now() + VF_SECONDS * 1000, active: true, answers: {}, revealed: false, correct: null, winners: [] };
+        vfTimer = setTimeout(() => { if (G.vf) { G.vf.active = false; broadcast(); } }, VF_SECONDS * 1000 + 300);
+        break;
+      }
+      case 'vf-stop': { if (G.vf) { clearTimeout(vfTimer); G.vf.active = false; G.vf.endsAt = Math.min(G.vf.endsAt, Date.now()); } break; }
+      case 'vf-reveal': {
+        const v = G.vf;
+        if (!v || v.revealed) break;
+        clearTimeout(vfTimer); v.active = false; v.endsAt = Math.min(v.endsAt, Date.now());
+        v.correct = b.value === true; v.revealed = true;
+        for (const [tid, ans] of Object.entries(v.answers)) {
+          if (ans === v.correct && G.teams[tid]) { const k = key(G.teams[tid].team); G.scores[k] = (G.scores[k] || 0) + 1; v.winners.push(tid); }
+        }
+        break;
+      }
       case 'restore-scores': {
         const src = b.scores && typeof b.scores === 'object' ? b.scores : {};
         G.scores = {};
