@@ -8,6 +8,8 @@ const os = require('os');
 const PORT = +process.env.PORT || 3000;
 const PIN = String(process.env.ADMIN_PIN || Math.floor(1000 + Math.random() * 9000));
 const PAGE = path.join(__dirname, 'public', 'index.html');
+const QUIZ = require('./questions');
+const PTS = { F: 1, M: 2, D: 3 };
 
 // ---------- état de la partie ----------
 const G = {
@@ -20,6 +22,9 @@ const G = {
   teams: {},      // id -> {id, team, num, online, lastSeen}
   mode: 'buzz',   // 'buzz' (buzzer) ou 'vf' (vrai / faux)
   vf: null,       // {n, question, endsAt, active, answers:{id:true|false}, revealed, correct, winners:[]}
+  qnum: null,     // numéro de la question à 4 choix affichée (1..QUIZ.length) ou null
+  reveal: false,  // bonne réponse affichée sur les téléphones
+  done: [],       // numéros des questions déjà jouées
 };
 const VF_SECONDS = 10;
 let vfTimer = null;
@@ -39,15 +44,23 @@ function vfPublic(id) {
     correct: v.revealed ? v.correct : null, answered: Object.keys(v.answers).length,
     mine: id && id in v.answers ? v.answers[id] : null };
 }
+// question en cours : la bonne réponse (c) n'est envoyée aux joueurs qu'une fois révélée
+function qPublic(admin) {
+  if (!G.qnum) return null;
+  const q = QUIZ[G.qnum - 1];
+  return { n: G.qnum, l: q.l, t: q.t, o: q.o, c: admin || G.reveal ? q.c : null, reveal: G.reveal };
+}
+function markDone() { if (G.qnum && !G.done.includes(G.qnum)) G.done.push(G.qnum); }
+function pickQ(n) { G.mode = 'buzz'; clearTimeout(vfTimer); G.vf = null; G.qnum = n; G.reveal = false; nextRound(); }
 function playerView(id) {
   const mine = G.teams[id];
-  return { now: Date.now(), mode: G.mode, vf: vfPublic(id), round: G.round, open: G.open, order: G.order, out: G.out, you: id,
+  return { now: Date.now(), mode: G.mode, q: qPublic(false), vf: vfPublic(id), round: G.round, open: G.open, order: G.order, out: G.out, you: id,
     me: mine ? { team: mine.team, num: mine.num } : null,
     taken: teamList().filter(t => t.id !== id).map(t => t.num) };
 }
 function adminView() {
   const vf = G.vf ? { ...vfPublic(null), answers: G.vf.answers, winners: G.vf.winners } : null;
-  return { now: Date.now(), mode: G.mode, vf, round: G.round, open: G.open, autolock: G.autolock, order: G.order, out: G.out,
+  return { now: Date.now(), mode: G.mode, q: qPublic(true), quiz: QUIZ.map(q => q.l), done: G.done, vf, round: G.round, open: G.open, autolock: G.autolock, order: G.order, out: G.out,
     scores: G.scores, teams: teamList() };
 }
 function send(c) {
@@ -151,15 +164,23 @@ const server = http.createServer(async (req, res) => {
     if (String(b.pin) !== PIN) return json(res, 403, { error: 'Code animateur incorrect' });
     switch (b.action) {
       case 'check': return json(res, 200, { ok: true });
-      case 'next': nextRound(); break;
+      case 'next': if (G.qnum) { if (G.qnum < QUIZ.length) pickQ(G.qnum + 1); } else nextRound(); break;
+      case 'pick-q': { const n = +b.n; if (Number.isInteger(n) && n >= 1 && n <= QUIZ.length) pickQ(n); break; }
+      case 'reveal-q': if (G.qnum) { G.reveal = true; G.open = false; markDone(); } break;
       case 'toggle': G.open = !G.open; break;
       case 'autolock': G.autolock = !!b.value; break;
-      case 'good': { const w = G.order[0]; if (w) { G.scores[key(w.team)] = (G.scores[key(w.team)] || 0) + 1; nextRound(); } break; }
+      case 'good': {
+        const w = G.order[0]; if (!w) break;
+        const pts = G.qnum ? PTS[QUIZ[G.qnum - 1].l] : 1;
+        G.scores[key(w.team)] = (G.scores[key(w.team)] || 0) + pts;
+        if (G.qnum) { G.reveal = true; G.open = false; G.order = []; G.out = []; markDone(); } else nextRound();
+        break;
+      }
       case 'bad': { const w = G.order.shift(); if (w) { G.out.push(w.id); if (!G.order.length) G.open = true; } break; }
       case 'score': { const k = key(clean(b.team)); if (k) G.scores[k] = (G.scores[k] || 0) + (b.d > 0 ? 1 : -1); break; }
       case 'kick': delete G.teams[String(b.id || '')]; break;
-      case 'reset-scores': G.scores = {}; break;
-      case 'mode': { G.mode = b.value === 'vf' ? 'vf' : 'buzz'; if (G.mode === 'buzz') { clearTimeout(vfTimer); G.vf = null; nextRound(); } break; }
+      case 'reset-scores': G.scores = {}; G.done = []; break;
+      case 'mode': { G.mode = b.value === 'vf' ? 'vf' : 'buzz'; if (G.mode === 'vf') { G.qnum = null; G.reveal = false; } if (G.mode === 'buzz') { clearTimeout(vfTimer); G.vf = null; nextRound(); } break; }
       case 'vf-start': {
         clearTimeout(vfTimer);
         G.mode = 'vf';
