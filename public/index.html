@@ -262,8 +262,7 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
         <div class="qcard" id="adm-q"></div>
         <div class="mute" id="q-count" style="font-weight:700;margin-bottom:10px"></div>
         <div class="bar">
-          <button class="btn good" id="reveal" style="color:#fff">Révéler la réponse et donner les points</button>
-          <button class="btn red" id="q-next">Question suivante</button>
+          <button class="btn good big" id="reveal" style="color:#fff">Révéler la réponse et donner les points</button>
         </div>
         <div id="q-result" style="font-weight:700"></div>
       </div>
@@ -488,7 +487,7 @@ function renderAdmin(prev){
   $('q-chip').textContent=q&&!q.reveal?'Réponses ouvertes':'Réponses fermées';$('q-chip').classList.toggle('lock',!q||q.reveal);
   $('adm-q').innerHTML=q?qHTML(q,true,q.reveal)+`<p class="note">${q.reveal?'Réponse affichée sur les téléphones.':'La bonne réponse (en vert) est visible seulement ici.'}</p>`:'<p class="mute" style="margin:0">Clique sur un numéro dans « Questions » : la question et ses 4 réponses s\'affichent sur les téléphones.</p>';
   const nt=S.teams.length;$('q-count').textContent=q?`${q.answered||0} / ${nt} équipe${nt>1?'s':''} ont répondu`:'';
-  $('reveal').disabled=!q||q.reveal;$('q-next').disabled=!q||q.n>=(S.quiz||[]).length;
+  $('reveal').disabled=!q||q.reveal;
   $('q-result').textContent=q&&q.reveal?((q.winners||[]).length?`+${q.pts} pt${q.pts>1?'s':''} pour : `+S.teams.filter(t=>(q.winners||[]).includes(t.id)).map(t=>t.team).join(', '):'Aucune équipe n\'a trouvé.'):'';
   $('q-card').hidden=vfMode;
   const quiz=Array.isArray(S.quiz)?S.quiz:[],done=Array.isArray(S.done)?S.done:[];
@@ -510,7 +509,7 @@ function renderAdmin(prev){
 }
 function qTag(t){const q=S.q;if(S.mode!=='qcm'||!q)return '';const a=q.answers&&t.id in q.answers?q.answers[t.id]:null;if(a===null)return '<span class="ans">pas répondu</span>';if(!q.reveal)return `<span class="ans">a répondu ${LET[a]||''}</span>`;return `<span class="ans ${a===q.c?'ok':'ko'}">${LET[a]||''}${a===q.c?' · +'+q.pts:''}</span>`}
 function vfTag(t){if(S.mode==='qcm')return qTag(t);if(S.mode!=='vf'||!S.vf)return '';const a=S.vf.answers&&t.id in S.vf.answers?S.vf.answers[t.id]:null;if(a===null)return '<span class="ans">pas répondu</span>';const lbl=a?'VRAI':'FAUX';if(!S.vf.revealed)return '<span class="ans">a répondu</span>';return `<span class="ans ${a===S.vf.correct?'ok':'ko'}">${lbl}${a===S.vf.correct?' · +1':''}</span>`}
-$('mode-buzz').onclick=()=>act('mode',{value:'buzz'});$('mode-qcm').onclick=()=>act('mode',{value:'qcm'});$('q-next').onclick=()=>{audio();act('next')};$('mode-vf').onclick=()=>act('mode',{value:'vf'});
+$('mode-buzz').onclick=()=>act('mode',{value:'buzz'});$('mode-qcm').onclick=()=>act('mode',{value:'qcm'});$('mode-vf').onclick=()=>act('mode',{value:'vf'});
 $('vf-start').onclick=()=>{audio();act('vf-start',{question:$('vf-input').value.trim()});$('vf-input').value=''};
 $('vf-ok-v').onclick=()=>{beep(990,.25,'sine');act('vf-reveal',{value:true})};
 $('vf-ok-f').onclick=()=>{beep(990,.25,'sine');act('vf-reveal',{value:false})};
