@@ -25,6 +25,8 @@ const G = {
   qnum: null,     // numéro de la question à 4 choix affichée (1..QUIZ.length) ou null
   reveal: false,  // bonne réponse affichée sur les téléphones
   done: [],       // numéros des questions déjà jouées
+  qAnswers: {},   // mode QCM : id d'équipe -> index de la réponse choisie (0..3)
+  qWinners: [],   // ids des équipes qui avaient la bonne réponse (après révélation)
 };
 const VF_SECONDS = 10;
 let vfTimer = null;
@@ -45,16 +47,20 @@ function vfPublic(id) {
     mine: id && id in v.answers ? v.answers[id] : null };
 }
 // question en cours : la bonne réponse (c) n'est envoyée aux joueurs qu'une fois révélée
-function qPublic(admin) {
+function qPublic(admin, id) {
   if (!G.qnum) return null;
   const q = QUIZ[G.qnum - 1];
-  return { n: G.qnum, l: q.l, t: q.t, o: q.o, c: admin || G.reveal ? q.c : null, reveal: G.reveal };
+  const out = { n: G.qnum, l: q.l, t: q.t, o: q.o, c: admin || G.reveal ? q.c : null, reveal: G.reveal,
+    answered: Object.keys(G.qAnswers).length, pts: PTS[q.l] };
+  if (admin) { out.answers = G.qAnswers; out.winners = G.qWinners; }
+  else out.mine = id && id in G.qAnswers ? G.qAnswers[id] : null;
+  return out;
 }
 function markDone() { if (G.qnum && !G.done.includes(G.qnum)) G.done.push(G.qnum); }
-function pickQ(n) { G.mode = 'buzz'; clearTimeout(vfTimer); G.vf = null; G.qnum = n; G.reveal = false; nextRound(); }
+function pickQ(n) { G.mode = 'qcm'; clearTimeout(vfTimer); G.vf = null; G.qnum = n; G.reveal = false; G.qAnswers = {}; G.qWinners = []; nextRound(); }
 function playerView(id) {
   const mine = G.teams[id];
-  return { now: Date.now(), mode: G.mode, q: qPublic(false), vf: vfPublic(id), round: G.round, open: G.open, order: G.order, out: G.out, you: id,
+  return { now: Date.now(), mode: G.mode, q: qPublic(false, id), vf: vfPublic(id), round: G.round, open: G.open, order: G.order, out: G.out, you: id,
     me: mine ? { team: mine.team, num: mine.num } : null,
     taken: teamList().filter(t => t.id !== id).map(t => t.num) };
 }
@@ -147,6 +153,19 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true });
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/qcm') {
+    const b = await body(req);
+    const t = G.teams[String(b.id || '')];
+    if (!t) return json(res, 404, { error: 'Équipe inconnue, inscris-toi à nouveau.' });
+    const a = +b.answer;
+    if (G.mode !== 'qcm' || !G.qnum || G.reveal) return json(res, 409, { error: 'Les réponses sont fermées.' });
+    if (!(Number.isInteger(a) && a >= 0 && a <= 3)) return json(res, 400, { error: 'Réponse invalide.' });
+    if (t.id in G.qAnswers) return json(res, 409, { error: 'Réponse déjà enregistrée.' });
+    G.qAnswers[t.id] = a;
+    broadcast();
+    return json(res, 200, { ok: true });
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/buzz') {
     const b = await body(req);
     const t = G.teams[String(b.id || '')];
@@ -166,21 +185,29 @@ const server = http.createServer(async (req, res) => {
       case 'check': return json(res, 200, { ok: true });
       case 'next': if (G.qnum) { if (G.qnum < QUIZ.length) pickQ(G.qnum + 1); } else nextRound(); break;
       case 'pick-q': { const n = +b.n; if (Number.isInteger(n) && n >= 1 && n <= QUIZ.length) pickQ(n); break; }
-      case 'reveal-q': if (G.qnum) { G.reveal = true; G.open = false; markDone(); } break;
+      case 'reveal-q': {
+        if (!G.qnum || G.reveal) break;
+        const q = QUIZ[G.qnum - 1];
+        G.reveal = true; G.open = false; G.qWinners = [];
+        for (const [tid, a] of Object.entries(G.qAnswers)) {
+          if (a === q.c && G.teams[tid]) { const k = key(G.teams[tid].team); G.scores[k] = (G.scores[k] || 0) + PTS[q.l]; G.qWinners.push(tid); }
+        }
+        markDone();
+        break;
+      }
       case 'toggle': G.open = !G.open; break;
       case 'autolock': G.autolock = !!b.value; break;
       case 'good': {
         const w = G.order[0]; if (!w) break;
-        const pts = G.qnum ? PTS[QUIZ[G.qnum - 1].l] : 1;
-        G.scores[key(w.team)] = (G.scores[key(w.team)] || 0) + pts;
-        if (G.qnum) { G.reveal = true; G.open = false; G.order = []; G.out = []; markDone(); } else nextRound();
+        G.scores[key(w.team)] = (G.scores[key(w.team)] || 0) + 1;
+        nextRound();
         break;
       }
       case 'bad': { const w = G.order.shift(); if (w) { G.out.push(w.id); if (!G.order.length) G.open = true; } break; }
       case 'score': { const k = key(clean(b.team)); if (k) G.scores[k] = (G.scores[k] || 0) + (b.d > 0 ? 1 : -1); break; }
       case 'kick': delete G.teams[String(b.id || '')]; break;
       case 'reset-scores': G.scores = {}; G.done = []; break;
-      case 'mode': { G.mode = b.value === 'vf' ? 'vf' : 'buzz'; if (G.mode === 'vf') { G.qnum = null; G.reveal = false; } if (G.mode === 'buzz') { clearTimeout(vfTimer); G.vf = null; nextRound(); } break; }
+      case 'mode': { G.mode = b.value === 'vf' ? 'vf' : b.value === 'qcm' ? 'qcm' : 'buzz'; if (G.mode !== 'qcm') { G.qnum = null; G.reveal = false; G.qAnswers = {}; G.qWinners = []; } if (G.mode === 'buzz') { clearTimeout(vfTimer); G.vf = null; nextRound(); } break; }
       case 'vf-start': {
         clearTimeout(vfTimer);
         G.mode = 'vf';

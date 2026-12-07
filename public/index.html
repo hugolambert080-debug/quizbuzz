@@ -146,7 +146,12 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
 .qn.done{opacity:.35}.qn.cur{outline:3px solid var(--ink);outline-offset:2px;opacity:1}
 .qn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .legend{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
-#p-buzz.hasq .buzzer{width:min(56vw,220px,30vh);margin:4px 0 24px}
+.qbtns{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;max-width:600px}
+.qbtn{all:unset;box-sizing:border-box;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;gap:14px;min-height:64px;padding:12px 16px;border-radius:18px;background:var(--panel);border:3px solid var(--line);font:700 18px/1.25 Rubik,sans-serif;text-align:left;transition:transform .07s}
+.qbtn b{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;flex:none;font:800 20px Montserrat,sans-serif}
+.qbtn:active{transform:scale(.98)}.qbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.qbtn:disabled{cursor:default}.qbtn.dim{opacity:.35}.qbtn.chosen{border-color:var(--ink)}
+.qbtn.ok{border-color:#2bb673;background:#e8f7ef;opacity:1}.qbtn.ko{border-color:#d62839;background:#fdecee;opacity:1}
 .restore{margin-top:14px;padding:14px;border-radius:14px;background:#fff4d6;display:flex;flex-direction:column;gap:10px}
 </style>
 </head>
@@ -206,10 +211,14 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
   <div class="stage">
     <div class="tagrow"><div class="team-tag" id="my-tag"><i></i><span></span></div></div>
     <div id="p-buzz" class="stage" style="padding:0">
-      <div class="qcard" id="pq" hidden></div>
       <button class="buzzer" id="buzzer" aria-label="Buzzer">BUZZ</button>
       <div class="status" id="status" aria-live="assertive">Connexion…</div>
       <div class="score" id="my-round"></div>
+    </div>
+    <div id="p-qcm" class="stage" style="padding:0" hidden>
+      <div class="qcard" id="pq" style="margin:0"></div>
+      <div class="qbtns" id="pq-btns"></div>
+      <div class="status" id="q-status" aria-live="assertive"></div>
     </div>
     <div id="p-vf" class="stage" style="padding:0" hidden>
       <div class="score">Vrai ou faux ?</div>
@@ -230,6 +239,7 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
     <div>
       <div class="modes" role="group" aria-label="Mode de jeu">
         <button id="mode-buzz" aria-pressed="true">Mode buzzer</button>
+        <button id="mode-qcm" aria-pressed="false">Mode QCM</button>
         <button id="mode-vf" aria-pressed="false">Mode vrai / faux</button>
       </div>
       <div id="a-vf" hidden>
@@ -247,12 +257,21 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
           <div id="vf-result" style="font-weight:700"></div>
         </div>
       </div>
+      <div id="a-qcm" hidden>
+        <div class="roundline"><h2 style="margin:0" id="q-title">QCM</h2><span class="state" id="q-chip">Réponses ouvertes</span></div>
+        <div class="qcard" id="adm-q"></div>
+        <div class="mute" id="q-count" style="font-weight:700;margin-bottom:10px"></div>
+        <div class="bar">
+          <button class="btn good" id="reveal" style="color:#fff">Révéler la réponse et donner les points</button>
+          <button class="btn red" id="q-next">Question suivante</button>
+        </div>
+        <div id="q-result" style="font-weight:700"></div>
+      </div>
       <div id="a-buzz">
       <div class="roundline">
         <h2 style="margin:0" id="round-title">Question 1</h2>
         <span class="state" id="state-chip">Buzzers ouverts</span>
       </div>
-      <div class="qcard" id="adm-q"></div>
       <div class="first" id="first"><div class="lbl mute">Personne n'a encore buzzé</div></div>
       <div class="answer" id="answer">
         <button class="btn good" id="good">✓ Bonne réponse (+1)</button>
@@ -261,7 +280,6 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
       <div class="bar">
         <button class="btn red" id="next">Question suivante</button>
         <button class="btn alt" id="toggle">Verrouiller</button>
-        <button class="btn alt" id="reveal">Afficher la réponse</button>
       </div>
       <label class="opt"><input type="checkbox" id="autolock" checked> Bloquer les buzzers après le premier buzz</label>
       </div>
@@ -280,7 +298,7 @@ kbd{font:600 13px Rubik;padding:1px 6px;border-radius:6px;border:1px solid var(-
       <h2>Questions</h2>
       <div class="legend"><span class="lvl" style="background:#2e7d32">Facile · 1 pt</span><span class="lvl" style="background:#e08a00">Moyen · 2 pts</span><span class="lvl" style="background:#b71c1c">Difficile · 3 pts</span></div>
       <div class="qgrid" id="qgrid"></div>
-      <p class="note">Clique sur un numéro : la question et ses 4 réponses s'affichent sur les téléphones et les buzzers s'ouvrent. Les questions déjà jouées sont grisées.</p>
+      <p class="note">Clique sur un numéro : la question et ses 4 réponses s'affichent sur les téléphones, chaque équipe choisit sa réponse. Clique ensuite sur « Révéler » : les équipes qui ont juste gagnent les points. Les questions déjà jouées sont grisées.</p>
     </div>
     <div class="card">
       <h2>Équipes inscrites</h2>
@@ -379,15 +397,13 @@ function renderPlayer(prev){
   if(onForm&&!$('v-buzz').classList.contains('show')){renderColors();return}
   const c=byNum(S.me.num),tag=$('my-tag');
   tag.querySelector('i').style.background=c.c;tag.querySelector('i').textContent=c.n;tag.querySelector('span').textContent=S.me.team;
-  const vfMode=S.mode==='vf';$('p-buzz').hidden=vfMode;$('p-vf').hidden=!vfMode;
+  const vfMode=S.mode==='vf',qMode=S.mode==='qcm';$('p-buzz').hidden=vfMode||qMode;$('p-vf').hidden=!vfMode;$('p-qcm').hidden=!qMode;
   if(vfMode){renderVF();return}
+  if(qMode){renderQ();return}
   const b=$('buzzer'),st=$('status');b.classList.remove('won');b.style.setProperty('--c',c.c);
-  const q=S.q,pq=$('pq'),rv=!!(q&&q.reveal&&Number.isInteger(q.c));
-  if(q){pq.hidden=false;pq.innerHTML=qHTML(q,rv,rv);$('p-buzz').classList.add('hasq')}else{pq.hidden=true;pq.innerHTML='';$('p-buzz').classList.remove('hasq')}
-  $('my-round').textContent=q?'':'Question '+S.round;
+  $('my-round').textContent='Question '+S.round;
   const i=S.order.findIndex(o=>o.id===myId);
-  if(rv){st.className='status win';st.textContent=`Réponse ${LET[q.c]||''} : ${q.o[q.c]||''}`;b.disabled=true}
-  else if(S.out.includes(myId)){st.className='status late';st.textContent='Mauvaise réponse… attends la prochaine question';b.disabled=true}
+  if(S.out.includes(myId)){st.className='status late';st.textContent='Mauvaise réponse… attends la prochaine question';b.disabled=true}
   else if(i===0){st.className='status win pop';st.textContent='Premier ! À toi de répondre';b.disabled=true;b.classList.add('won')}
   else if(i>0){st.className='status late';st.textContent=`Buzz en ${i+1}e position`;b.disabled=true}
   else if(S.open){st.className='status';st.textContent=sentRound===S.round?'Buzz envoyé…':'Prêts ? Buzzez !';b.disabled=false}
@@ -395,6 +411,27 @@ function renderPlayer(prev){
 }
 
 let vfSent=null;
+let qSent=null;
+function renderQ(){
+  const q=S.q,st=$('q-status');
+  if(!q){$('pq').innerHTML='<p class="qtext" style="margin:0;text-align:center">En attente de la question…</p>';$('pq-btns').innerHTML='';st.textContent='';return}
+  const L=lv(q.l);
+  $('pq').innerHTML=`<div class="qhead"><span>Question ${+q.n||''}</span><span class="lvl" style="background:${L.c}">${L.n} · ${L.p} pt${L.p>1?'s':''}</span></div><p class="qtext" style="margin:0">${esc(q.t)}</p>`;
+  const mine=Number.isInteger(q.mine)?q.mine:(qSent&&qSent.n===q.n?qSent.a:null);
+  const rv=q.reveal&&Number.isInteger(q.c);
+  $('pq-btns').innerHTML=(Array.isArray(q.o)?q.o.slice(0,4):[]).map((o,i)=>{
+    let cls='';if(rv){cls=i===q.c?'ok':(i===mine?'ko':'dim')}else if(mine!==null){cls=i===mine?'chosen':'dim'}
+    return `<button class="qbtn ${cls}" data-a="${i}" ${rv||mine!==null?'disabled':''}><b style="background:${LETC[i]}">${LET[i]}</b><span>${esc(o)}</span></button>`}).join('');
+  if(rv){const ok=mine===q.c;st.className='status '+(ok?'win pop':'late');st.textContent=mine===null?`Pas de réponse… c'était ${LET[q.c]}`:ok?`Bonne réponse ! +${L.p} pt${L.p>1?'s':''}`:`Raté, c'était ${LET[q.c]} : ${q.o[q.c]}`}
+  else if(mine!==null){st.className='status';st.textContent=`Réponse ${LET[mine]} enregistrée`}
+  else{st.className='status';st.textContent='Choisissez une réponse'}
+}
+$('pq-btns').onclick=async e=>{
+  const b=e.target.closest('.qbtn');if(!b||b.disabled||!S||!S.q)return;audio();
+  const a=+b.dataset.a;qSent={n:S.q.n,a};beep(700,.12);try{navigator.vibrate&&navigator.vibrate(60)}catch(x){}renderQ();
+  const r=await post('/api/qcm',{id:myId,answer:a});
+  if(!r.ok){qSent=null;renderQ();$('q-status').className='status late';$('q-status').textContent=r.error||'Réponse non reçue, réessaie'}
+};
 function renderVF(){
   if(!S||!S.me||S.mode!=='vf')return;
   const v=S.vf,st=$('vf-status'),bt=$('vf-true'),bf=$('vf-false');
@@ -436,8 +473,8 @@ function renderAdminVF(){
 let lastVfN=null;
 function renderAdmin(prev){
   if(role!=='admin')return;
-  const vfMode=S.mode==='vf';$('a-vf').hidden=!vfMode;$('a-buzz').hidden=vfMode;$('order-card').hidden=vfMode;
-  $('mode-buzz').setAttribute('aria-pressed',String(!vfMode));$('mode-vf').setAttribute('aria-pressed',String(vfMode));
+  const vfMode=S.mode==='vf',qMode=S.mode==='qcm';$('a-vf').hidden=!vfMode;$('a-qcm').hidden=!qMode;$('a-buzz').hidden=vfMode||qMode;$('order-card').hidden=vfMode||qMode;
+  $('mode-buzz').setAttribute('aria-pressed',String(!vfMode&&!qMode));$('mode-qcm').setAttribute('aria-pressed',String(qMode));$('mode-vf').setAttribute('aria-pressed',String(vfMode));
   if(vfMode)renderAdminVF();
   if(vfMode&&S.vf&&prev&&prev.vf&&prev.vf.active&&!S.vf.active)beep(300,.4,'sawtooth');
   const w=S.order[0];
@@ -446,10 +483,13 @@ function renderAdmin(prev){
   const bk=ls.get('qb-backup',{});
   $('restore').hidden=!(Object.keys(S.scores).length===0&&Object.keys(bk).length>0&&S.round===1);
   const q=S.q;
-  $('round-title').textContent=q?'Question '+q.n:'Question '+S.round;
-  $('adm-q').innerHTML=q?qHTML(q,true,q.reveal)+`<p class="note">${q.reveal?'Réponse affichée sur les téléphones.':'La bonne réponse (en vert) est visible seulement ici.'}</p>`:'<p class="mute" style="margin:0">Choisis une question dans la liste « Questions » pour l\'afficher sur les téléphones.</p>';
-  $('good').textContent=`✓ Bonne réponse (+${q?lv(q.l).p:1})`;
-  $('reveal').disabled=!q||q.reveal;
+  $('round-title').textContent='Question '+S.round;
+  $('q-title').textContent=q?'Question '+q.n:'QCM';
+  $('q-chip').textContent=q&&!q.reveal?'Réponses ouvertes':'Réponses fermées';$('q-chip').classList.toggle('lock',!q||q.reveal);
+  $('adm-q').innerHTML=q?qHTML(q,true,q.reveal)+`<p class="note">${q.reveal?'Réponse affichée sur les téléphones.':'La bonne réponse (en vert) est visible seulement ici.'}</p>`:'<p class="mute" style="margin:0">Clique sur un numéro dans « Questions » : la question et ses 4 réponses s\'affichent sur les téléphones.</p>';
+  const nt=S.teams.length;$('q-count').textContent=q?`${q.answered||0} / ${nt} équipe${nt>1?'s':''} ont répondu`:'';
+  $('reveal').disabled=!q||q.reveal;$('q-next').disabled=!q||q.n>=(S.quiz||[]).length;
+  $('q-result').textContent=q&&q.reveal?((q.winners||[]).length?`+${q.pts} pt${q.pts>1?'s':''} pour : `+S.teams.filter(t=>(q.winners||[]).includes(t.id)).map(t=>t.team).join(', '):'Aucune équipe n\'a trouvé.'):'';
   $('q-card').hidden=vfMode;
   const quiz=Array.isArray(S.quiz)?S.quiz:[],done=Array.isArray(S.done)?S.done:[];
   $('qgrid').innerHTML=quiz.map((l,i)=>`<button class="qn${done.includes(i+1)?' done':''}${q&&q.n===i+1?' cur':''}" style="background:${lv(l).c}" data-n="${i+1}" aria-label="Question ${i+1}, ${lv(l).n}">${i+1}</button>`).join('');
@@ -468,8 +508,9 @@ function renderAdmin(prev){
     :'<li class="empty">Aucune équipe pour l\'instant. Les joueurs apparaissent ici dès qu\'ils rejoignent.</li>';
   if($('rank').classList.contains('show'))renderRank();
 }
-function vfTag(t){if(S.mode!=='vf'||!S.vf)return '';const a=S.vf.answers&&t.id in S.vf.answers?S.vf.answers[t.id]:null;if(a===null)return '<span class="ans">pas répondu</span>';const lbl=a?'VRAI':'FAUX';if(!S.vf.revealed)return '<span class="ans">a répondu</span>';return `<span class="ans ${a===S.vf.correct?'ok':'ko'}">${lbl}${a===S.vf.correct?' · +1':''}</span>`}
-$('mode-buzz').onclick=()=>act('mode',{value:'buzz'});$('mode-vf').onclick=()=>act('mode',{value:'vf'});
+function qTag(t){const q=S.q;if(S.mode!=='qcm'||!q)return '';const a=q.answers&&t.id in q.answers?q.answers[t.id]:null;if(a===null)return '<span class="ans">pas répondu</span>';if(!q.reveal)return `<span class="ans">a répondu ${LET[a]||''}</span>`;return `<span class="ans ${a===q.c?'ok':'ko'}">${LET[a]||''}${a===q.c?' · +'+q.pts:''}</span>`}
+function vfTag(t){if(S.mode==='qcm')return qTag(t);if(S.mode!=='vf'||!S.vf)return '';const a=S.vf.answers&&t.id in S.vf.answers?S.vf.answers[t.id]:null;if(a===null)return '<span class="ans">pas répondu</span>';const lbl=a?'VRAI':'FAUX';if(!S.vf.revealed)return '<span class="ans">a répondu</span>';return `<span class="ans ${a===S.vf.correct?'ok':'ko'}">${lbl}${a===S.vf.correct?' · +1':''}</span>`}
+$('mode-buzz').onclick=()=>act('mode',{value:'buzz'});$('mode-qcm').onclick=()=>act('mode',{value:'qcm'});$('q-next').onclick=()=>{audio();act('next')};$('mode-vf').onclick=()=>act('mode',{value:'vf'});
 $('vf-start').onclick=()=>{audio();act('vf-start',{question:$('vf-input').value.trim()});$('vf-input').value=''};
 $('vf-ok-v').onclick=()=>{beep(990,.25,'sine');act('vf-reveal',{value:true})};
 $('vf-ok-f').onclick=()=>{beep(990,.25,'sine');act('vf-reveal',{value:false})};
@@ -478,7 +519,7 @@ $('good').onclick=()=>{beep(990,.25,'sine');act('good')};
 $('bad').onclick=()=>{beep(180,.35,'sawtooth');act('bad')};
 $('next').onclick=()=>act('next');
 $('qgrid').onclick=e=>{const b=e.target.closest('.qn');if(b){audio();act('pick-q',{n:+b.dataset.n})}};
-$('reveal').onclick=()=>act('reveal-q');
+$('reveal').onclick=()=>{beep(990,.25,'sine');act('reveal-q')};
 $('toggle').onclick=()=>act('toggle');
 $('autolock').onchange=e=>act('autolock',{value:e.target.checked});
 $('restore-btn').onclick=()=>act('restore-scores',{scores:ls.get('qb-backup',{})});
